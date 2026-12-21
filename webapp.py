@@ -101,10 +101,21 @@ def do_action(s, kind, track=None):
             gap = (datetime.date.fromisoformat(t) - datetime.date.fromisoformat(last)).days
             w['streak'] = w['streak'] + 1 if gap == 1 else (max(w['streak'], 1) if gap == 2 else 1)
         w['best'] = max(w['best'], w['streak'])
+        w['prev_last_date'] = last
+        w['prev_streak'] = w['streak'] - 1 if w['streak'] > 1 else 0
         w['last_date'] = t
         w['points'] += POINTS['ward']
         add_points(s, POINTS['ward'])
         return POINTS['ward'], None
+    if kind == 'ward_undo':
+        w = s['ward']
+        if w['last_date'] != t:
+            return None, 'مفيش ورد متسجل النهاردة'
+        w['last_date'] = w.get('prev_last_date')
+        w['streak'] = max(0, w.get('prev_streak', 0))
+        w['points'] = max(0, w['points'] - POINTS['ward'])
+        s['points'] = max(0, s.get('points', 0) - POINTS['ward'])
+        return -POINTS['ward'], None
     if kind == 'english3':
         if s['english3_date'] == t:
             return None, 'التلات مسائل متسجلة النهاردة'
