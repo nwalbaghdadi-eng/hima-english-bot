@@ -82,7 +82,7 @@ function pct(a,b){return Math.max(0,Math.min(100,Math.round(a/b*100)))}
 function render(){
   document.getElementById('total').textContent = S.total;
   document.getElementById('lvl').textContent = S.english.name;
-  document.getElementById('engpts').textContent = S.english.points + ' / ' + S.english.max;
+  document.getElementById('engpts').textContent = S.english.points + ' من ' + S.english.max;
   document.getElementById('wstk').textContent = S.ward.streak + ' يوم';
   document.getElementById('nextbox').textContent = 'التالي: ' + S.next;
 
