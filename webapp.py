@@ -155,14 +155,40 @@ def do_action(s, kind, track=None):
         return POINTS['track_level'], None
     return None, 'مش معروف'
 
+LANDING = """<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>خطتي</title>
+<style>body{margin:0;background:#0f1115;color:#eef1f6;font-family:-apple-system,"Segoe UI",Tahoma,sans-serif;
+display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;text-align:center}
+.box{max-width:420px}h1{font-size:26px;margin:0 0 10px;color:#3ddc97}p{color:#9aa3b2;font-size:15px;line-height:1.7;margin:0 0 22px}
+a.btn{display:inline-block;background:#1e222b;border:1px solid #2a2f3a;color:#eef1f6;text-decoration:none;
+padding:14px 22px;border-radius:14px;font-size:16px}a.btn:active{transform:scale(.99)}</style></head><body>
+<div class="box"><h1>خطتي</h1>
+<p>ده تطبيق متابعة الهدف: نقطك ومستوياتك والورد اليومي وخط البيبي.<br>افتحه من الزرار.</p>
+<a class="btn" href="/app/__SECRET__">افتح التطبيق</a></div></body></html>"""
+
+MISS = """<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>خطتي</title>
+<style>body{margin:0;background:#0f1115;color:#eef1f6;font-family:-apple-system,"Segoe UI",Tahoma,sans-serif;
+display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;text-align:center}
+.box{max-width:420px}h1{font-size:22px;margin:0 0 10px}p{color:#9aa3b2;font-size:15px;line-height:1.7;margin:0 0 20px}
+a.btn{display:inline-block;background:#1e222b;border:1px solid #2a2f3a;color:#eef1f6;text-decoration:none;
+padding:14px 22px;border-radius:14px;font-size:16px}</style></head><body>
+<div class="box"><h1>اللينك ناقص</h1>
+<p>اللينك اللي فتحته مش كامل، عشان كده التطبيق مافتحش. الزرار ده بيفتحه صح.</p>
+<a class="btn" href="/">افتح التطبيق</a></div></body></html>"""
+
 @app.get('/')
+def landing():
+    return Response(LANDING.replace('__SECRET__', SECRET), mimetype='text/html; charset=utf-8')
+
+@app.get('/healthz')
 def health():
     return {'ok': True, 'service': 'hima-english-bot', 'outbound': False}
 
 @app.get('/app/<path:secret>')
 def webapp(secret):
     if SECRET and secret != SECRET:
-        abort(403)
+        return Response(MISS, status=403, mimetype='text/html; charset=utf-8')
     with open(os.path.join(BASE, 'web', 'index.html'), encoding='utf-8') as f:
         html = f.read().replace('__SECRET__', secret)
     return Response(html, mimetype='text/html; charset=utf-8')
