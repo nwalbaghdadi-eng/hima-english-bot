@@ -12,6 +12,7 @@ from store import load, save
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 SECRET = os.environ.get('WEBHOOK_SECRET', '')
+ADMIN = os.environ.get('ADMIN_SECRET', '')
 TZ = datetime.timezone(datetime.timedelta(hours=2))
 
 app = Flask(__name__)
@@ -160,7 +161,7 @@ def api_state(secret):
 # ---- admin (main agent only) ---------------------------------------------
 
 def admin_ok(secret):
-    return bool(SECRET) and secret == SECRET
+    return bool(ADMIN) and secret == ADMIN
 
 @app.get('/admin/<path:secret>/state')
 def admin_state(secret):
