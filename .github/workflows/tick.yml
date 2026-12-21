@@ -1,0 +1,13 @@
+name: daily-tick
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the bot daily tick
+        run: |
+          if [ -z "${{ secrets.TICK_URL }}" ]; then echo "no TICK_URL secret"; exit 0; fi
+          curl -sS -m 60 -o /dev/null -w "tick:%{http_code}\n" "${{ secrets.TICK_URL }}"
