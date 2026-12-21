@@ -98,8 +98,8 @@ function render(){
   document.getElementById('engpts').textContent = S.english.points + ' نقطة';
   document.getElementById('nextbox').textContent = 'التالي: ' + S.next;
   const wb = document.getElementById('wardbtn');
-  if (S.ward.done_today){ wb.textContent = 'الورد خلص النهاردة ✓'; wb.disabled = true; wb.className='ok'; }
-  else { wb.textContent = 'خلصت ورد النهاردة (+10)'; wb.disabled=false; wb.className=''; }
+  if (S.ward.done_today){ wb.textContent = 'الورد خلص النهاردة ✓ (اضغط للتراجع)'; wb.disabled=false; wb.className='ok'; wb.onclick=function(){act('ward_undo')}; }
+  else { wb.textContent = 'خلصت ورد النهاردة (+10)'; wb.disabled=false; wb.className=''; wb.onclick=function(){act('ward')}; }
 
   document.getElementById('tracks').innerHTML = S.tracks.map(function(x){ return '' +
     '<div style="background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px">' +
@@ -124,7 +124,7 @@ async function load(){
 async function act(kind, track){
   const r = await fetch(api('/action'), {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({kind:kind, track:track})});
   const d = await r.json();
-  if (d.ok){ toast('+' + d.points + ' نقطة'); S = d.state; render(); }
+  if (d.ok){ toast((d.points>0?'+':'') + d.points + ' نقطة'); S = d.state; render(); }
   else toast(d.error || 'مش حصل');
 }
 
