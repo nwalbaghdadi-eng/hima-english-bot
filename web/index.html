@@ -104,7 +104,7 @@ function render(){
   document.getElementById('tracks').innerHTML = S.tracks.map(function(x){ return '' +
     '<div style="background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px">' +
       '<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700">' +
-        '<span>' + x.name + '</span><span style="color:var(--gold)">' + x.points + ' / ' + x.max + '</span></div>' +
+        '<span>' + x.name + '</span><span style="color:var(--gold)">' + x.points + ' من ' + x.max + '</span></div>' +
       '<div class="bar"><i style="width:' + pct(x.points,x.max) + '%"></i></div>' +
       '<div class="muted" style="margin:2px 0 0">مستواك: ' + x.levelName + ' (' + x.level + '/5)</div>' +
       '<button onclick="act(\'track_session\',\'' + x.key + '\')">خلصت جلسة (+40)</button>' +
