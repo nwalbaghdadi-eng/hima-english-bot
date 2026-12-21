@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>خطتي</title>
 <style>
-:root{--bg:#0f1115;--card:#171a21;--card2:#1e222b;--line:#2a2f3a;--txt:#eef1f6;--dim:#9aa3b2;--green:#3ddc97;--gold:#f0c05a;--blue:#5aa9f0}
+:root{--bg:#0f1115;--card:#171a21;--card2:#1e222b;--line:#2a2f3a;--txt:#eef1f6;--dim:#9aa3b2;--green:#3ddc97;--gold:#f0c05a;--blue:#5aa9f0;--red:#f07a7a}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);font-family:-apple-system,"Segoe UI",Tahoma,"Noto Naskh Arabic",sans-serif}
 body{padding:14px 14px 40px;max-width:520px;margin:0 auto;-webkit-text-size-adjust:100%}
 h1{font-size:20px;margin:6px 0 2px}
 .sub{color:var(--dim);font-size:13px;margin:0 0 14px}
 .hero{background:linear-gradient(160deg,#1b2a24,#171a21);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
-.hero .big{font-size:38px;font-weight:800;line-height:1.1;color:var(--green)}
+.hero .big{font-size:40px;font-weight:800;line-height:1.1;color:var(--green)}
 .hero .lbl{color:var(--dim);font-size:13px}
 .row{display:flex;gap:10px}
 .row>*{flex:1}
@@ -23,28 +23,28 @@ h1{font-size:20px;margin:6px 0 2px}
 .bar{height:8px;background:#0b0d11;border-radius:99px;overflow:hidden;margin:8px 0 4px;border:1px solid var(--line)}
 .bar i{display:block;height:100%;background:var(--green);width:0}
 .next{background:#141821;border:1px dashed #35405a;border-radius:14px;padding:12px;margin-bottom:10px;font-size:13px;color:var(--blue)}
-button{font-family:inherit;font-size:14px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);padding:11px 12px;width:100%;margin-top:8px;cursor:pointer}
-button.ok{background:#14301f;border-color:#1f5c3a;color:#9ff0c4}
-button.gold{background:#2a2313;border-color:#5c4a1f;color:#f5d78e}
-button:disabled{opacity:.5}
 .stack{display:flex;flex-direction:column;gap:8px}
 .kv{display:flex;justify-content:space-between;font-size:13px;padding:5px 0;border-bottom:1px solid #20242d}
 .kv:last-child{border:0}
 .kv b{color:var(--gold);font-weight:600}
-#toast{position:fixed;inset-inline:0;bottom:18px;margin:auto;width:max-content;max-width:90%;background:#1f7a4d;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
-#toast.show{opacity:1}
+.entry{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px}
+.entry .top{display:flex;justify-content:space-between;font-size:13px;font-weight:700}
+.entry .why{color:var(--txt);font-size:13px;margin-top:4px;line-height:1.5}
+.entry .meta{color:var(--dim);font-size:11.5px;margin-top:4px}
+.pos{color:var(--green)}.neg{color:var(--red)}
+.empty{color:var(--dim);font-size:13px;text-align:center;padding:10px 0}
 </style>
 </head>
 <body>
 <h1>خطتي</h1>
-<p class="sub">نقطك ومستوياتك في مكان واحد.</p>
+<p class="sub">النقط بتتحسب بعد التصحيح، مش بضغطة زرار.</p>
 
 <div class="hero">
   <div class="lbl">المجموع</div>
   <div class="big" id="total">0</div>
   <div class="row" style="margin-top:10px">
     <div><div class="lbl">المستوى</div><div id="lvl" style="font-weight:700">A1.1</div></div>
-    <div><div class="lbl">سلسلة الإنجليزي</div><div id="stk" style="font-weight:700">0 يوم</div></div>
+    <div><div class="lbl">الإنجليزي</div><div id="engpts" style="font-weight:700">0</div></div>
     <div><div class="lbl">سلسلة الورد</div><div id="wstk" style="font-weight:700">0 يوم</div></div>
   </div>
 </div>
@@ -52,20 +52,7 @@ button:disabled{opacity:.5}
 <div class="next" id="nextbox">التالي: …</div>
 
 <div class="card">
-  <h2>الورد اليومي <span id="wardpts">0 نقطة</span></h2>
-  <p class="muted">صفحة واحدة، حوالي 5 دقايق. 10 نقط في اليوم.</p>
-  <button id="wardbtn" onclick="act('ward')">خلصت ورد النهاردة (+10)</button>
-</div>
-
-<div class="card">
-  <h2>الإنجليزي <span id="engpts">0 نقطة</span></h2>
-  <p class="muted">تلات مسائل كل يوم، ومهمة كل تلات أيام، واختبار في آخر المستوى.</p>
-  <button onclick="act('english3')">خلصت التلات مسائل (+30)</button>
-  <button onclick="act('english_task')">سلمت مهمة التلات أيام (+20)</button>
-</div>
-
-<div class="card">
-  <h2>التراكات الأسبوعية <span>جلسة في الأسبوع</span></h2>
+  <h2>التراكات <span>المستوى من مجموع النقط</span></h2>
   <div id="tracks" class="stack"></div>
 </div>
 
@@ -74,15 +61,18 @@ button:disabled{opacity:.5}
   <div class="kv"><span>لو فاضل 8 شهور</span><b>2,660 ج.م/شهر</b></div>
   <div class="kv"><span>لو فاضل 6 شهور</span><b>3,547 ج.م/شهر</b></div>
   <div class="kv"><span>لو فاضل 4 شهور</span><b>5,320 ج.م/شهر</b></div>
-  <button onclick="act('father_month')">حوّلت مبلغ الشهر ده (+40)</button>
 </div>
 
 <div class="card">
-  <h2>المستويات <span>اللي جاي</span></h2>
+  <h2>مستويات الإنجليزي <span>CEFR</span></h2>
   <div id="levels" class="stack"></div>
 </div>
 
-<div id="toast"></div>
+<div class="card">
+  <h2>السجل <span>كل نقطة وسببها</span></h2>
+  <div id="history" class="stack"></div>
+</div>
+
 <script>
 const SECRET = "__SECRET__";
 const api = (p) => '/api/' + SECRET + p;
@@ -92,27 +82,28 @@ function pct(a,b){return Math.max(0,Math.min(100,Math.round(a/b*100)))}
 function render(){
   document.getElementById('total').textContent = S.total;
   document.getElementById('lvl').textContent = S.english.name;
-  document.getElementById('stk').textContent = S.streak + ' يوم';
+  document.getElementById('engpts').textContent = S.english.points + ' / ' + S.english.max;
   document.getElementById('wstk').textContent = S.ward.streak + ' يوم';
-  document.getElementById('wardpts').textContent = S.ward.points + ' نقطة';
-  document.getElementById('engpts').textContent = S.english.points + ' نقطة';
   document.getElementById('nextbox').textContent = 'التالي: ' + S.next;
-  const wb = document.getElementById('wardbtn');
-  if (S.ward.done_today){ wb.textContent = 'الورد خلص النهاردة ✓ (اضغط للتراجع)'; wb.disabled=false; wb.className='ok'; wb.onclick=function(){act('ward_undo')}; }
-  else { wb.textContent = 'خلصت ورد النهاردة (+10)'; wb.disabled=false; wb.className=''; wb.onclick=function(){act('ward')}; }
 
   document.getElementById('tracks').innerHTML = S.tracks.map(function(x){ return '' +
     '<div style="background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px">' +
       '<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700">' +
         '<span>' + x.name + '</span><span style="color:var(--gold)">' + x.points + ' من ' + x.max + '</span></div>' +
       '<div class="bar"><i style="width:' + pct(x.points,x.max) + '%"></i></div>' +
-      '<div class="muted" style="margin:2px 0 0">مستواك: ' + x.levelName + ' (' + x.level + '/5)</div>' +
-      '<button onclick="act(\'track_session\',\'' + x.key + '\')">خلصت جلسة (+40)</button>' +
-      '<button class="gold" onclick="act(\'track_level\',\'' + x.key + '\')">عدّيت المستوى (+100)</button>' +
+      '<div class="muted" style="margin:2px 0 0">المستوى ' + x.level + ' من 5: ' + x.levelName + '</div>' +
     '</div>'; }).join('');
 
   document.getElementById('levels').innerHTML = S.english.levels.map(function(n,i){ return '' +
     '<div class="kv"><span>' + n + '</span><b>' + (i<S.english.index?'خلصته':(i===S.english.index?'انت هنا':'')) + '</b></div>'; }).join('');
+
+  const h = S.history;
+  document.getElementById('history').innerHTML = h.length ? h.map(function(e){ return '' +
+    '<div class="entry">' +
+      '<div class="top"><span>' + e.trackName + '</span><span class="' + (e.amount>0?'pos':'neg') + '">' + (e.amount>0?'+':'') + e.amount + '</span></div>' +
+      '<div class="why">' + e.reason + '</div>' +
+      '<div class="meta">' + e.date + '</div>' +
+    '</div>'; }).join('') : '<div class="empty">لسه مفيش نقط. أول ما أصحح لك، هتلاقي كل نقطة وسببها هنا.</div>';
 }
 
 async function load(){
@@ -120,16 +111,6 @@ async function load(){
   S = await r.json();
   render();
 }
-
-async function act(kind, track){
-  const r = await fetch(api('/action'), {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({kind:kind, track:track})});
-  const d = await r.json();
-  if (d.ok){ toast((d.points>0?'+':'') + d.points + ' نقطة'); S = d.state; render(); }
-  else toast(d.error || 'مش حصل');
-}
-
-let tt;
-function toast(m){ const el=document.getElementById('toast'); el.textContent=m; el.classList.add('show'); clearTimeout(tt); tt=setTimeout(function(){el.classList.remove('show');},1800); }
 load();
 </script>
 </body>
