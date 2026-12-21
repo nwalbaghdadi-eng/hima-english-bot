@@ -1,10 +1,11 @@
-"""Hima's plan: Telegram bot webhook + mobile-first Arabic web app.
+"""Hima's plan: read-only Arabic web app + admin scoring + Telegram webhook.
 
-One system of record: everything lives in the same Upstash state the bot uses,
-so a tick in the app shows up in the bot and the other way round.
-Outbound lessons stay OFF: the bot answers only what he asks.
+Scoring model: an append-only history. Every point comes from one entry that
+carries a reason (and optionally the submission it grades). Totals and levels
+are derived from that history, so nothing can be set by hand and every score
+traces back to a correction he read.
 """
-import os, sys, json, datetime
+import os, sys, json, datetime, uuid
 from flask import Flask, request, abort, Response, jsonify
 import bot as core
 from store import load, save
@@ -26,134 +27,91 @@ core.send_daily = _guarded_send_daily
 core.OUTBOUND = False
 
 TRACKS = [
-    ('skill', 'مهارة بتجيب فلوس', ['اختار الحرفة', 'أول نموذج', 'أول كلام', 'أول فلوس', 'تتكّرر']),
-    ('money', 'فلوس ونظام', ['اعرف دخلك', 'فلوسك فين', 'فلوس البيبي', 'السدادة', 'قرار على ورق']),
-    ('father', 'أبوة ومسؤولية', ['خط البيبي', 'الشهر الجاي', 'الولادة', 'أول ست شهور', 'السنة الأولى كاملة']),
-    ('project', 'المشروع (البقرة)', ['التكلفة الحقيقية', 'الأرقام على الورق', 'السجل', 'السوق', 'قرار التوسّع']),
+    ('skill', 'مهارة بتجيب فلوس', ['اختار الحرفة', 'أول نموذج', 'أول كلام', 'أول فلوس', 'تتكّرر'], 1100),
+    ('money', 'فلوس ونظام', ['اعرف دخلك', 'فلوسك فين', 'فلوس البيبي', 'السدادة', 'قرار على ورق'], 1100),
+    ('father', 'أبوة ومسؤولية', ['خط البيبي', 'الشهر الجاي', 'الولادة', 'أول ست شهور', 'السنة الأولى كاملة'], 1100),
+    ('project', 'المشروع (البقرة)', ['التكلفة الحقيقية', 'الأرقام على الورق', 'السجل', 'السوق', 'قرار التوسّع'], 1100),
 ]
-TRACK_MAX = 1100
-POINTS = {'ward': 10, 'english3': 30, 'english_task': 20, 'track_session': 40, 'track_level': 100, 'father_month': 40}
+TRACK_NAMES = dict([('english', 'الإنجليزي'), ('ward', 'الورد القرآني')] +
+                   [(k, n) for k, n, _, _ in TRACKS])
+VALID_TRACKS = set(TRACK_NAMES)
+ENGLISH_MAX = 1190
+ENGLISH_STEP = 140
 
 def today():
     return datetime.datetime.now(TZ).date().isoformat()
 
-def month_key():
-    n = datetime.datetime.now(TZ)
-    return str(n.year) + '-' + str(n.month).zfill(2)
+def now_iso():
+    return datetime.datetime.now(TZ).isoformat(timespec='seconds')
 
 def ensure(s):
-    s.setdefault('ward', {'points': 0, 'streak': 0, 'best': 0, 'last_date': None})
-    tr = s.setdefault('tracks', {})
-    for k, _, _ in TRACKS:
-        tr.setdefault(k, {'level': 1, 'points': 0})
-    s.setdefault('english3_date', None)
-    s.setdefault('english_task_date', None)
-    s.setdefault('sessions', {})
-    s.setdefault('father_month_key', None)
+    s.setdefault('history', [])
     s.setdefault('points', 0)
     return s
 
-def summary(s):
-    ward = s['ward']
-    tr = s['tracks']
-    tracks_pts = sum(tr[k]['points'] for k, _, _ in TRACKS)
-    eng_pts = max(0, s['points'] - ward['points'] - tracks_pts)
-    lv = core.CONTENT[s['level']]
-    short = [l['id'] for l in core.CONTENT]
-    t = today()
-    tracks = []
-    for k, name, levels in TRACKS:
-        st = tr[k]
-        lvl = max(1, min(5, st['level']))
-        tracks.append({'key': k, 'name': name, 'level': lvl, 'levelName': levels[lvl - 1],
-                       'points': st['points'], 'max': TRACK_MAX,
-                       'done_today': s['sessions'].get(k) == t})
-    if ward['last_date'] != t:
-        nxt = 'ورد النهاردة، صفحة واحدة'
-    elif s['english3_date'] != t:
-        nxt = 'تلات مسائل إنجليزي من ' + short[s['level']]
-    else:
-        pend = [x['name'] for x in tracks if not x['done_today']]
-        nxt = ('جلسة ' + pend[0]) if pend else 'خلصت كل حاجة النهاردة'
-    return {
-        'total': s['points'], 'streak': s['streak'], 'best_streak': s.get('best_streak', 0),
-        'english': {'index': s['level'], 'name': short[s['level']], 'goal': lv['goal'],
-                    'points': eng_pts, 'levels': short, 'level_day': s.get('level_day', 0),
-                    'three_done': s['english3_date'] == t},
-        'ward': {'points': ward['points'], 'streak': ward['streak'], 'best': ward['best'],
-                 'done_today': ward['last_date'] == t},
-        'tracks': tracks, 'next': nxt, 'today': t,
-    }
+def totals(s):
+    per = {k: 0 for k in VALID_TRACKS}
+    for e in s['history']:
+        per[e['track']] = per.get(e['track'], 0) + e['amount']
+    return per, sum(per.values())
 
-def add_points(s, amount):
-    s['points'] = s.get('points', 0) + amount
-
-def do_action(s, kind, track=None):
-    t = today()
-    if kind == 'ward':
-        w = s['ward']
-        if w['last_date'] == t:
-            return None, 'الورد متسجل النهاردة خلاص'
-        last = w['last_date']
-        if last is None:
-            w['streak'] = 1
+def ward_streak(s):
+    days = sorted({e['date'] for e in s['history'] if e['track'] == 'ward'}, reverse=True)
+    if not days:
+        return 0
+    t = datetime.date.fromisoformat(today())
+    last = datetime.date.fromisoformat(days[0])
+    if (t - last).days > 1:
+        return 0
+    streak, cur = 1, last
+    for d in days[1:]:
+        dd = datetime.date.fromisoformat(d)
+        if (cur - dd).days == 1:
+            streak += 1
+            cur = dd
         else:
-            gap = (datetime.date.fromisoformat(t) - datetime.date.fromisoformat(last)).days
-            w['streak'] = w['streak'] + 1 if gap == 1 else (max(w['streak'], 1) if gap == 2 else 1)
-        w['best'] = max(w['best'], w['streak'])
-        w['prev_last_date'] = last
-        w['prev_streak'] = w['streak'] - 1 if w['streak'] > 1 else 0
-        w['last_date'] = t
-        w['points'] += POINTS['ward']
-        add_points(s, POINTS['ward'])
-        return POINTS['ward'], None
-    if kind == 'ward_undo':
-        w = s['ward']
-        if w['last_date'] != t:
-            return None, 'مفيش ورد متسجل النهاردة'
-        w['last_date'] = w.get('prev_last_date')
-        w['streak'] = max(0, w.get('prev_streak', 0))
-        w['points'] = max(0, w['points'] - POINTS['ward'])
-        s['points'] = max(0, s.get('points', 0) - POINTS['ward'])
-        return -POINTS['ward'], None
-    if kind == 'english3':
-        if s['english3_date'] == t:
-            return None, 'التلات مسائل متسجلة النهاردة'
-        s['english3_date'] = t
-        add_points(s, POINTS['english3'])
-        return POINTS['english3'], None
-    if kind == 'english_task':
-        if s['english_task_date'] == t:
-            return None, 'المهمة متسجلة النهاردة'
-        s['english_task_date'] = t
-        add_points(s, POINTS['english_task'])
-        return POINTS['english_task'], None
-    if kind == 'father_month':
-        if s['father_month_key'] == month_key():
-            return None, 'مبلغ الشهر ده متسجل خلاص'
-        s['father_month_key'] = month_key()
-        st = s['tracks']['father']
-        st['points'] = min(TRACK_MAX, st['points'] + POINTS['father_month'])
-        add_points(s, POINTS['father_month'])
-        return POINTS['father_month'], None
-    if kind in ('track_session', 'track_level'):
-        if track not in [k for k, _, _ in TRACKS]:
-            return None, 'تراك مش معروف'
-        st = s['tracks'][track]
-        if kind == 'track_session':
-            if s['sessions'].get(track) == t:
-                return None, 'جلسة النهاردة متسجلة'
-            s['sessions'][track] = t
-            st['points'] = min(TRACK_MAX, st['points'] + POINTS['track_session'])
-            add_points(s, POINTS['track_session'])
-            return POINTS['track_session'], None
-        if st['level'] >= 5:
-            return None, 'خلصت مستويات التراك ده'
-        st['level'] += 1
-        st['points'] = min(TRACK_MAX, st['points'] + POINTS['track_level'])
-        add_points(s, POINTS['track_level'])
-        return POINTS['track_level'], None
-    return None, 'مش معروف'
+            break
+    return streak
+
+def english_level(pts):
+    return max(0, min(len(core.CONTENT) - 1, pts // ENGLISH_STEP))
+
+def track_level(pts, maxpts):
+    step = maxpts / 5.0
+    return max(1, min(5, int(pts // step) + 1))
+
+def summary(s, hist_limit=30):
+    per, total = totals(s)
+    epts = max(0, per.get('english', 0))
+    li = english_level(epts)
+    short = [l['id'] for l in core.CONTENT]
+    tracks = []
+    for k, name, levels, mx in TRACKS:
+        lvl = track_level(per.get(k, 0), mx)
+        tracks.append({'key': k, 'name': name, 'level': lvl, 'levelName': levels[lvl - 1],
+                       'points': per.get(k, 0), 'max': mx})
+    t = today()
+    ward_done = any(e['track'] == 'ward' and e['date'] == t for e in s['history'])
+    eng_done = any(e['track'] == 'english' and e['date'] == t for e in s['history'])
+    if not ward_done:
+        nxt = 'ورد النهاردة، صفحة واحدة'
+    elif not eng_done:
+        nxt = 'تلات مسائل إنجليزي من ' + short[li]
+    else:
+        pend = [x['name'] for x in tracks if not any(e['track'] == x['key'] and e['date'] == t for e in s['history'])]
+        nxt = ('جلسة ' + pend[0]) if pend else 'مفيش حاجة مستنية النهاردة'
+    hist = list(reversed(s['history']))[:hist_limit]
+    return {
+        'total': total, 'streak': s.get('streak', 0),
+        'english': {'index': li, 'name': short[li], 'goal': core.CONTENT[li]['goal'],
+                    'points': epts, 'max': ENGLISH_MAX, 'levels': short},
+        'ward': {'points': per.get('ward', 0), 'streak': ward_streak(s), 'done_today': ward_done},
+        'tracks': tracks, 'next': nxt, 'today': t,
+        'history': [{'id': e['id'], 'date': e['date'], 'track': e['track'],
+                     'trackName': TRACK_NAMES.get(e['track'], e['track']),
+                     'amount': e['amount'], 'reason': e['reason'],
+                     'submission': e.get('submission')} for e in hist],
+    }
 
 LANDING = """<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>خطتي</title>
@@ -161,7 +119,7 @@ LANDING = """<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8
 display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;text-align:center}
 .box{max-width:420px}h1{font-size:26px;margin:0 0 10px;color:#3ddc97}p{color:#9aa3b2;font-size:15px;line-height:1.7;margin:0 0 22px}
 a.btn{display:inline-block;background:#1e222b;border:1px solid #2a2f3a;color:#eef1f6;text-decoration:none;
-padding:14px 22px;border-radius:14px;font-size:16px}a.btn:active{transform:scale(.99)}</style></head><body>
+padding:14px 22px;border-radius:14px;font-size:16px}</style></head><body>
 <div class="box"><h1>خطتي</h1>
 <p>ده تطبيق متابعة الهدف: نقطك ومستوياتك والورد اليومي وخط البيبي.<br>افتحه من الزرار.</p>
 <a class="btn" href="/app/__SECRET__">افتح التطبيق</a></div></body></html>"""
@@ -197,22 +155,67 @@ def webapp(secret):
 def api_state(secret):
     if SECRET and secret != SECRET:
         abort(403)
-    s = ensure(load())
-    return jsonify(summary(s))
+    return jsonify(summary(ensure(load())))
 
-@app.post('/api/<path:secret>/action')
-def api_action(secret):
-    if SECRET and secret != SECRET:
+# ---- admin (main agent only) ---------------------------------------------
+
+def admin_ok(secret):
+    return bool(SECRET) and secret == SECRET
+
+@app.get('/admin/<path:secret>/state')
+def admin_state(secret):
+    if not admin_ok(secret):
         abort(403)
-    body = request.get_json(silent=True) or {}
-    kind = body.get('kind')
-    track = body.get('track')
     s = ensure(load())
-    pts, err = do_action(s, kind, track)
-    if err:
-        return jsonify({'ok': False, 'error': err}), 200
+    per, total = totals(s)
+    return jsonify({'ok': True, 'total': total, 'per_track': per,
+                    'last': summary(s, 10)['history']})
+
+@app.post('/admin/<path:secret>/award')
+def admin_award(secret):
+    if not admin_ok(secret):
+        abort(403)
+    b = request.get_json(silent=True) or {}
+    track = b.get('track')
+    amount = b.get('amount')
+    reason = (b.get('reason') or '').strip()
+    if track not in VALID_TRACKS:
+        return jsonify({'ok': False, 'error': 'track must be one of: ' + ', '.join(sorted(VALID_TRACKS))}), 400
+    try:
+        amount = int(amount)
+    except Exception:
+        return jsonify({'ok': False, 'error': 'amount must be an integer'}), 400
+    if amount == 0 or abs(amount) > 500:
+        return jsonify({'ok': False, 'error': 'amount must be between -500 and 500, not zero'}), 400
+    if not reason:
+        return jsonify({'ok': False, 'error': 'reason is required'}), 400
+    s = ensure(load())
+    entry = {'id': 'e' + uuid.uuid4().hex[:10], 'ts': now_iso(), 'date': today(),
+             'track': track, 'amount': amount, 'reason': reason,
+             'submission': b.get('submission')}
+    s['history'].append(entry)
+    s['points'] = totals(s)[1]
     save(s)
-    return jsonify({'ok': True, 'points': pts, 'state': summary(s)})
+    per, total = totals(s)
+    return jsonify({'ok': True, 'entry': entry, 'total': total, 'per_track': per})
+
+@app.post('/admin/<path:secret>/void')
+def admin_void(secret):
+    if not admin_ok(secret):
+        abort(403)
+    b = request.get_json(silent=True) or {}
+    eid = b.get('id')
+    s = ensure(load())
+    before = len(s['history'])
+    s['history'] = [e for e in s['history'] if e['id'] != eid]
+    if len(s['history']) == before:
+        return jsonify({'ok': False, 'error': 'entry not found'}), 404
+    s['points'] = totals(s)[1]
+    save(s)
+    per, total = totals(s)
+    return jsonify({'ok': True, 'voided': eid, 'total': total, 'per_track': per})
+
+# ---- telegram -------------------------------------------------------------
 
 @app.post('/tg/<path:secret>')
 def telegram(secret):
@@ -233,8 +236,7 @@ def tick(secret):
     if SECRET and secret != SECRET:
         abort(403)
     s = ensure(load())
-    return {'ok': True, 'skipped': 'outbound off', 'points': s.get('points'),
-            'streak': s.get('streak'), 'level_day': s.get('level_day')}
+    return {'ok': True, 'skipped': 'outbound off', 'points': totals(s)[1]}
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 8080)))
