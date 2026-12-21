@@ -81,25 +81,33 @@ WELCOME = (
     "/level المستويات وانت فين"
 )
 
-def send_daily(s, dry=False, force=False):
-    if s['chat_id'] is None:
-        return
-    if not force and s['last_daily_date'] == today():
-        return
-    if not force and now().hour < 7:
-        return
+def populate_open(s):
     items, _ = daily_problems(s)
     s['open'] = []
     for i, it in enumerate(items, 1):
-        s['open'].append({'pid': f"{today()}-{i}", 'n': i, 'type': it['type'], 'text': it['text'], 'points': it['points'], 'date': today()})
-    send(s['chat_id'], problems_text(s), dry)
+        s['open'].append({'pid': f"{today()}-{i}", 'n': i, 'type': it['type'],
+                          'text': it['text'], 'points': it['points'], 'date': today()})
     s['last_daily_date'] = today()
-    s['level_day'] += 1
-    if s['level_day'] % 3 == 0 and s['last_task_date'] != today():
-        send_task(s, dry)
-    if s['level_day'] >= 30 and not s['month_sent']:
-        send_month(s, dry)
-        s['month_sent'] = True
+
+def send_daily(s, dry=False, force=False):
+    if not force and not OUTBOUND:
+        return  # outbound lessons are off: the bot only answers what he asks
+    if s['chat_id'] is None:
+        return
+    fresh = s['last_daily_date'] != today()
+    if not force and not fresh:
+        return
+    if not force and now().hour < 7:
+        return
+    populate_open(s)
+    send(s['chat_id'], problems_text(s), dry)
+    if fresh:
+        s['level_day'] += 1
+        if s['level_day'] % 3 == 0 and s['last_task_date'] != today():
+            send_task(s, dry)
+        if s['level_day'] >= 30 and not s['month_sent']:
+            send_month(s, dry)
+            s['month_sent'] = True
 
 def send_task(s, dry=False):
     lv = CONTENT[s['level']]
@@ -178,6 +186,7 @@ def download_voice(file_id):
     return out
 
 OWNER = os.environ.get('OWNER_CHAT_ID')
+OUTBOUND = os.environ.get('OUTBOUND', 'off') == 'on'
 
 def handle(s, upd, dry=False):
     msg = upd.get('message') or upd.get('edited_message') or {}
@@ -194,7 +203,6 @@ def handle(s, upd, dry=False):
     low = text.lower()
     if low.startswith('/start') or low.startswith('/help'):
         send(chat_id, WELCOME, dry)
-        send_daily(s, dry, force=True)
         return
     if low.startswith('/today') or low.startswith('/next'):
         send_daily(s, dry, force=True)
@@ -219,7 +227,10 @@ def handle(s, upd, dry=False):
         norm = low.strip(' .!؟?،').strip()
         greetings = {'ابدء','ابدا','ابدأ','يلا','يلّا','تمام','اوك','أوك','ok','hi','hello','هاي','سلام','ازيك','إزيك','مساء','صباح','test','تجربة'}
         if norm in greetings:
-            send(chat_id, "تمام يا هima، البوت شغال ✅\n\nدي مسائل النهاردة:\n\n" + problems_text(s), dry)
+            if s['open']:
+                send(chat_id, "تمام، البوت شغال ✅ دي مسائل النهاردة:\n\n" + problems_text(s), dry)
+            else:
+                send(chat_id, "البوت شغال ✅ اكتب /today لو عايز مسائل النهاردة، أو /score لنقطك.", dry)
             return
         n = None
         parts = text.split()
